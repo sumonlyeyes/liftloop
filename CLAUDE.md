@@ -4,11 +4,7 @@ A gym workout logger with a big rest timer, built as a pet project. It started a
 
 ## Run it
 
-No build step. Open `index.html` in a browser, or serve the folder (better: the manifest and clipboard need http):
-
-```
-npx serve .
-```
+The whole app is one file, `index.html`. Open it directly in a browser (works from `file://` and offline; only the Google Fonts link needs the network, and it falls back to system fonts). No build step: edit `index.html` and reload.
 
 ## What it does
 
@@ -19,16 +15,18 @@ npx serve .
 
 ## Files
 
-| File | What's in it |
-| --- | --- |
-| `index.html` | Shell: timer dock, four views, bottom tabs, sheet, confirm dialog |
-| `styles.css` | All styles. Light and dark via `light-dark()` |
-| `src/exercises.js` | `LIBRARY` (the exercise list), `EQUIP`, `GROUPS`. Add exercises here |
-| `src/figure.js` | `Figure.mount(el, exercise)` — the animations. Each movement pattern is two poses |
-| `src/plan.js` | `Plan`: splits, goals, plan generation, targets, rotation, weekly schedule. No DOM |
-| `src/app.js` | All UI and the timer |
+Everything lives in `index.html`. Each section starts with a `/* ===== NAME ... ===== */` banner — search for it:
 
-Everything is plain scripts sharing globals (`LIBRARY`, `Figure`, `Plan`), loaded in that order. No framework, no dependencies.
+| Section | What's in it |
+| --- | --- |
+| `STYLES` (`<style>`) | All styles. Light and dark via `light-dark()` |
+| HTML body | Shell: timer dock, four views, tab bar / side rail, sheet, confirm dialog |
+| `EXERCISES` script | `LIBRARY` (the exercise list), `EQUIP`, `GROUPS`. Add exercises here |
+| `FIGURE` script | `Figure.mount(el, exercise)` — the animations |
+| `PLAN` script | `Plan`: splits, goals, plan generation, targets, rotation, weekly schedule. No DOM |
+| `APP` script | All UI and the timer |
+
+The four scripts are plain `<script>` blocks sharing globals (`LIBRARY`, `Figure`, `Plan`), in that order. No framework, no dependencies, no build. The tab icon is an inline data-URI SVG; there is no web manifest (it can't work from `file://`).
 
 ## Data (localStorage)
 
@@ -36,12 +34,13 @@ Everything is plain scripts sharing globals (`LIBRARY`, `Figure`, `Plan`), loade
 - `ll-current` — the workout in progress: `{id, date, session, ex:[...]}`. Lifting items: `{id, name, pair, n, kind, rest, why, sets:[{kg, reps, tk, tr, done}]}` (`tk`/`tr` = target kg/reps). Cardio: `{type:'cardio', name, min, inc, spd, lvl, hr, done, finisher}`. Intervals: `{type:'intervals', name, wk, hard, easy, n, dist, hr, done}`.
 - `ll-hist` — finished workouts, newest first, same shape with only the ticked sets.
 - `ll-timer` — running timer `{ph:[{l, s, k}], i, endAt, after, ex}` so it survives a reload.
+- `ll-skip` — date (`YYYY-MM-DD`) the person discarded today's workout, so it doesn't auto-open again that day.
 
 Dates are local `YYYY-MM-DD` strings (never `toISOString`, which is UTC).
 
 ## Adding an exercise
 
-In `src/exercises.js`:
+In the `EXERCISES` script in `index.html`:
 
 ```js
 E('Cable row (wide grip)', 'rowseat', 'cable', 'Back', 'hpull', 'c', ['Cue one', 'Cue two', 'Cue three']);
@@ -51,19 +50,19 @@ Arguments: name, animation pattern (see `Figure.patterns`), equipment key, muscl
 
 ## Adding an animation
 
-In `src/figure.js`, add an entry to `P` with poses `a` and `b`. Build poses from a base (`STAND`, `SEAT`, `LIE`, `HINGE`, `PLANK`, `BENCH`, `ROWSEAT`) with `pose(base, {joint: [x, y]})`; far limbs follow the near ones unless given. The box is 120×120 with the floor at y≈108, facing right. Optional: `props` (bench, seat, recline, bar, plat, pad, tread, bike, erg), `anchor` for cable lines, `feet: 1`, `period` in ms.
+In the `FIGURE` script in `index.html`, add an entry to `P` with key poses `a` and `b` (or `cyc: u => pose` for a looping cardio cycle). A pose is a small rig, not joint positions: hip `p` (or neck `n` when the shoulders stay put), torso angle `t` (0 upright, 90 pointing right), optional spine curl `c`, then each limb as a target (`a1` ankle, `w1` / `wn1` / `wt1` wrist), solved with fixed bone lengths, or as angles (`L1`, `A1`, torso-relative `R1`). Far limbs (`2`) follow the near ones unless given. Start from a base (`ST` standing, `SUP` on a bench, `FLOOR`) with `pose(base, {...})`. The box is 120×120 with the floor at y≈108, facing right; `front: 1` draws a figure facing the viewer (lateral raises, flys). Optional: `props` (names or functions of the solved joints), `anchor` / `anchors` for cable lines, `grip`, `load`, `arc`, `tempo`, `period` in ms, `zoom`. The comment at the top of the `FIGURE` script lists every field. Keep limbs honest: bone lengths never change, knees bend forward, elbows don't hyperextend.
 
 ## Ideas / roadmap
 
-- Make it installable offline: add a service worker (manifest is already there).
+- Make it installable as a phone app: needs hosting over https plus a web manifest and service worker.
 - Swap the stick figures for richer animations (Lottie, or recorded clips) — keep `Figure.mount(el, exercise)` as the seam.
 - Accounts and sync across devices (e.g. Supabase or Firebase) instead of localStorage.
-- Native app: port to React Native / Expo; `plan.js` and `exercises.js` are UI-free and can move over as they are.
+- Native app: port to React Native / Expo; the `PLAN` and `EXERCISES` scripts are UI-free and can move over as they are.
 - Progress charts per exercise (best weight, volume), personal records.
 - Deload weeks (every 8th week, or after two weaker sessions in a row).
 - Per-exercise weight caps and notes (e.g. "don't go above 120 kg on leg press").
 - Plate calculator, warm-up set suggestions, supersets.
-- Tests for `plan.js` (targets, rotation, carry-over).
+- Tests for the `PLAN` script (targets, rotation, carry-over).
 
 ## Things to keep
 

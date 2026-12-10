@@ -10,8 +10,6 @@ A workout logger that tells you what to lift today and times your rest.
 
 ## Run
 
-```
-npx serve .
-```
+Open `index.html` in a browser (double-click it). The whole app is this one file, and it works offline; your data stays in the browser on this device.
 
-Then open the address it prints (or just open `index.html`). See `CLAUDE.md` for how the code is laid out and what to build next.
+To change it, edit `index.html` and reload. There's no build step. See `CLAUDE.md` for how the file is laid out and what to build next.
