@@ -160,6 +160,14 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
 .menu select{min-height:44px;border-radius:var(--r);border:1px solid var(--line);background:var(--field);padding:0 var(--s2)}
 .menu .danger{color:var(--red-text)}
 
+/* add-exercise form */
+.form{display:grid;gap:var(--s3);margin-top:var(--s3)}
+.form label{display:grid;gap:var(--s1);font-size:var(--t-sm);color:var(--mut)}
+.form input,.form select{min-height:48px;width:100%;border-radius:var(--r);border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 var(--s3);font-size:16px}
+.form .big{width:min(180px,50vw);margin:0 auto}
+.form .note{margin:0}.form .note:empty{display:none}
+.backup{margin-top:var(--s5)}.backup .row{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}
+
 /* figures */
 .fig{width:100%;height:100%;display:block}
 .fig line{stroke:var(--ink);stroke-width:4;stroke-linecap:round}.fig .far{opacity:.4}.fig .hd{fill:var(--ink)}
@@ -1110,6 +1118,11 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
 
   /* Put an animated demo inside `el`. Returns a stop function. */
   function mount(el, ex) {
+    /* A custom exercise can have no animation. */
+    if (!ex.pattern) {
+      el.innerHTML = '<svg class="fig" viewBox="0 0 120 120" role="img" aria-label="No demo"><text x="60" y="65" text-anchor="middle" font-size="15" style="fill:var(--mut)">No demo</text></svg>';
+      return () => {};
+    }
     const pat = P[ex.pattern] || P.curl;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 120 120');
@@ -1247,12 +1260,13 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   function nextLift(settings, hist) { const o = settings.plan.order; return o.reduce((a, b) => lastSess(hist, b) < lastSess(hist, a) ? b : a, o[0]); }
   /* Today's session. A missed lifting day is carried over: until it's logged it stays "Today",
      even on a cardio or rest day. Looks back over the previous 7 days, so a missed Saturday
-     still carries into Monday; only one session is shown at a time. */
+     still carries into Monday; only one session is shown at a time. Days before the plan was
+     created (settings.since) were never missed. */
   function todaysPlan(settings, hist) {
     const now = new Date(), g = now.getDay(), wk = settings.week, t = today();
     const back = n => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
-    let passed = 0; for (let n = 1; n <= 7; n++) if (wk[back(n).getDay()] === 'lift') passed++;
-    const from = ds(back(7));
+    const since = settings.since || '', week = ds(back(7)), from = since > week ? since : week;
+    let passed = 0; for (let n = 1; n <= 7; n++) if (wk[back(n).getDay()] === 'lift' && ds(back(n)) >= since) passed++;
     const done = new Set(hist.filter(w => w.date >= from && w.date < t && settings.plan.order.includes(w.session)).map(w => w.session + w.date)).size;
     if (passed > done || wk[g] === 'lift') return { session: nextLift(settings, hist), catchUp: wk[g] !== 'lift' };
     return { session: wk[g] === 'cardio' ? 'Intervals' : wk[g] === 'easy' ? 'Easy cardio' : 'Rest' };
@@ -1296,6 +1310,13 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   const openEx = new Set();              // finished exercises the user expanded again (in memory only)
   let view = 'today';
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Plans saved before `since` existed: count from the oldest logged workout, else from today. */
+  if (S && !S.since) { S.since = hist.reduce((a, w) => w.date < a ? w.date : a, today()); lsSet('ll-settings', S); }
+
+  /* The person's own exercises join the built-in ones, so plans, pickers and history treat them alike. */
+  let custom = lsGet('ll-custom') || [];
+  custom.forEach(x => { LIBRARY.push(x); Plan.BY_ID[x.id] = x; });
 
   const isCard = e => e.type === 'cardio' || e.type === 'intervals';
   const doneCount = c => c ? c.ex.reduce((a, e) => a + (isCard(e) ? (e.done ? 1 : 0) : e.sets.filter(s => s.done).length), 0) : 0;
@@ -1576,9 +1597,9 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   let libQ = '', libG = 'All', libMine = true, io = null;
   function libList(pool, q, g, mine) {
     const s = (q || '').toLowerCase();
-    return LIBRARY.filter(e => (!pool || e.pool === pool) && (!g || g === 'All' || e.group === g) && (!mine || !S || S.equip.includes(e.equip) || e.kind === 'cardio') && (!s || (e.name + ' ' + e.group + ' ' + (EQUIP[e.equip] || '') + ' ' + (Plan.POOL_NAMES[e.pool] || '')).toLowerCase().includes(s)));
+    return LIBRARY.filter(e => (!pool || e.pool === pool) && (!g || g === 'All' || e.group === g) && (!mine || !S || S.equip.includes(e.equip) || e.kind === 'cardio' || e.custom) && (!s || (e.name + ' ' + e.group + ' ' + (EQUIP[e.equip] || '') + ' ' + (Plan.POOL_NAMES[e.pool] || '')).toLowerCase().includes(s)));
   }
-  const cardsHTML = list => list.length ? `<div class="grid">${list.map(e => `<button class="card" data-pick="${e.id}"><div class="fbox" data-lazy="${e.id}"></div><b>${esc(e.name)}</b><span>${esc(EQUIP[e.equip] || '')} · ${esc(Plan.POOL_NAMES[e.pool] || e.group)}</span></button>`).join('')}</div>` : '<div class="empty">No exercises match.</div>';
+  const cardsHTML = list => list.length ? `<div class="grid">${list.map(e => `<button class="card" data-pick="${e.id}"><div class="fbox" data-lazy="${e.id}"></div><b>${esc(e.name)}</b><span>${esc(EQUIP[e.equip] || '')} · ${esc(Plan.POOL_NAMES[e.pool] || e.group)}${e.custom ? ' · yours' : ''}</span></button>`).join('')}</div>` : '<div class="empty">No exercises match.</div>';
   /* Animate only the cards on screen. */
   function lazyFigs(root) {
     if (io) io.disconnect();
@@ -1589,13 +1610,14 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   }
   function renderLib() {
     const v = $('v-lib');
-    v.innerHTML = `<div class="top"><div><h1>Exercises</h1><div class="meta">${LIBRARY.length} exercises with animated demos. Tap one for how-to cues.</div></div></div>
+    v.innerHTML = `<div class="top"><div class="grow"><h1>Exercises</h1><div class="meta">${LIBRARY.length} exercises. Tap one for its demo and how-to cues.</div></div><button id="newex">+ Add your own</button></div>
       <div class="lib-tools"><input id="lq" type="search" placeholder="Search, e.g. row, glutes, dumbbell" value="${esc(libQ)}" aria-label="Search exercises">
       <div class="scroll" id="lg">${['All', ...GROUPS].map(g => `<button class="chip ${g === libG ? 'on' : ''}" ${pr(g === libG)} data-g="${g}">${g}</button>`).join('')}${S ? `<button class="chip ${libMine ? 'on' : ''}" ${pr(libMine)} data-mine="1">My equipment only</button>` : ''}</div></div>
       <div id="lres"></div>`;
     const draw = () => { $('lres').innerHTML = cardsHTML(libList(null, libQ, libG, libMine && S)); lazyFigs($('lres')); };
     draw();
     $('lq').oninput = e => { libQ = e.target.value; draw(); };
+    $('newex').onclick = openNewEx;
     $('lg').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.g) libG = b.dataset.g; if (b.dataset.mine) libMine = !libMine; renderLib(); refocus(b); };
     $('lres').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) openInfo(b.dataset.pick); };
   }
@@ -1612,13 +1634,56 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   function openInfo(id) {
     const x = X(id), l = Plan.lastOf(hist, id), best = Plan.bestOf(hist, id), r = S ? Plan.range(S, x) : null;
     openSheet(`<div class="big" id="bigfig"></div><h2 id="sh-title">${esc(x.name)}</h2>
-      <div class="tags" style="margin:8px 0"><span>${esc(x.group)}</span><span>${esc(EQUIP[x.equip])}</span><span>${esc(Plan.POOL_NAMES[x.pool])}</span>${r && x.kind !== 'cardio' ? `<span>${r[0]}–${r[1]}${x.kind === 'hold' ? ' s' : ' reps'}${x.per ? ' ' + esc(x.per) : ''}</span>` : ''}</div>
-      <ol>${x.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ol>
+      <div class="tags" style="margin:8px 0"><span>${esc(x.group)}</span><span>${esc(EQUIP[x.equip])}</span><span>${esc(Plan.POOL_NAMES[x.pool] || 'Yours')}</span>${r && x.kind !== 'cardio' ? `<span>${r[0]}–${r[1]}${x.kind === 'hold' ? ' s' : ' reps'}${x.per ? ' ' + esc(x.per) : ''}</span>` : ''}</div>
+      ${x.cues.length ? `<ol>${x.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
       ${l ? `<p class="meta">Last time (${esc(nice(l.date))}): ${esc(l.sets.map(s => (s[0] === '' ? 'bw' : s[0]) + '×' + s[1]).join(', '))}${best != null ? ' · best ' + best + ' kg' : ''}</p>` : ''}
-      <div class="acts">${S && x.kind !== 'cardio' ? '<button class="prim" id="sh-add">Add to today</button>' : ''}<button data-close>Close</button></div>`);
+      <div class="acts">${S && x.kind !== 'cardio' ? '<button class="prim" id="sh-add">Add to today</button>' : ''}${x.custom ? '<button class="ghost" id="sh-del">Delete</button>' : ''}<button data-close>Close</button></div>`);
     stops.push(Figure.mount($('bigfig'), x));
+    const del = $('sh-del'); if (del) del.onclick = () => { closeSheet(); ask('Delete ' + x.name + '? It’s also removed from your plan and the workout in progress. History stays.', 'Delete', () => deleteEx(x.id)); };
     const a = $('sh-add'); if (a) a.onclick = () => { addEx(id); closeSheet(); if (location.hash === '#today') route(); else location.hash = '#today'; };
   }
+  /* ---------- the person's own exercises (strength and core; cardio stays built in) ---------- */
+  const OWN_GROUPS = GROUPS.filter(g => g !== 'Cardio'), OWN_EQUIP = Object.keys(EQUIP).filter(k => k !== 'cardio');
+  const opt = (v, lab) => `<option value="${esc(v)}">${esc(lab)}</option>`;
+  function openNewEx() {
+    const base = LIBRARY.filter(e => !e.custom && e.kind !== 'cardio');
+    openSheet(`<h2 id="sh-title">Add your own exercise</h2>
+      <form class="form" id="newf"><label>Name<input id="nx-name" maxlength="60" autocomplete="off" required></label>
+      <label>Muscle group<select id="nx-group">${OWN_GROUPS.map(g => opt(g, g)).join('')}</select></label>
+      <label>Equipment<select id="nx-equip">${OWN_EQUIP.map(k => opt(k, EQUIP[k])).join('')}</select></label>
+      <label>Closest movement (for the animation)<select id="nx-move">${opt('', 'No animation')}${OWN_GROUPS.map(g => `<optgroup label="${g}">${base.filter(e => e.group === g).map(e => opt(e.id, e.name)).join('')}</optgroup>`).join('')}</select></label>
+      <div class="big" id="nx-fig"></div>
+      <p class="note" id="nx-msg" role="alert"></p>
+      <div class="acts"><button class="prim" type="submit">Save exercise</button><button type="button" data-close>Cancel</button></div></form>`);
+    let stop = () => {};
+    stops.push(() => stop());
+    const preview = () => { stop(); const m = X($('nx-move').value);
+      stop = Figure.mount($('nx-fig'), { name: m ? m.name : 'No demo', pattern: m ? m.pattern : '', at: m && m.at, equip: $('nx-equip').value }); };
+    $('nx-move').onchange = $('nx-equip').onchange = preview;
+    preview();
+    $('newf').onsubmit = e => { e.preventDefault();
+      const name = $('nx-name').value.trim().replace(/\s+/g, ' '), group = $('nx-group').value, m = X($('nx-move').value);
+      if (!name) { $('nx-msg').textContent = 'Give the exercise a name.'; return; }
+      if (LIBRARY.some(x => x.name.toLowerCase() === name.toLowerCase())) { $('nx-msg').textContent = 'There’s already an exercise called that.'; return; }
+      /* Borrowing a movement also borrows its plan slot and rep type. */
+      const x = { id: 'custom-' + Date.now().toString(36), name, group, equip: $('nx-equip').value, pattern: m ? m.pattern : '',
+        pool: m ? m.pool : 'custom', kind: m ? m.kind : group === 'Core' ? 'core' : 'i', cues: [], custom: true };
+      if (m && m.at) x.at = m.at;
+      if (m && m.per) x.per = m.per;
+      custom.push(x); LIBRARY.push(x); Plan.BY_ID[x.id] = x; lsSet('ll-custom', custom);
+      libQ = ''; libG = 'All'; closeSheet(false); renderLib(); openInfo(x.id);
+    };
+  }
+  function deleteEx(id) {
+    custom = custom.filter(x => x.id !== id); lsSet('ll-custom', custom);
+    LIBRARY.splice(LIBRARY.findIndex(x => x.id === id), 1); delete Plan.BY_ID[id];
+    const strip = pair => pair.filter(p => p !== id);
+    if (S) { for (const k in S.plan.sessions) S.plan.sessions[k] = S.plan.sessions[k].map(sl => ({ ...sl, pair: strip(sl.pair) })).filter(sl => sl.pair.length); saveS(); }
+    if (cur) { if (cur.ex.some(e => e.id === id) && T && T.ex != null) stopTimer('Timer stopped.');
+      cur.ex = cur.ex.filter(e => e.id !== id); cur.ex.forEach(e => { if (e.pair) e.pair = strip(e.pair); }); save(); relabel(); }
+    renderLib();
+  }
+
   /* Pick an exercise: opts {title, pool?, onPick(id)} */
   function openPicker(opts) {
     let all = !opts.pool, q = '';
@@ -1655,10 +1720,48 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
       ${hist.length ? hist.slice(0, 100).map((w, i) => { const n = w.ex.reduce((a, e) => a + (e.sets ? e.sets.length : 0), 0);
         return `<details class="hw"><summary><b>${esc(w.session)}</b><span>${esc(nice(w.date))}${n ? ' · ' + n + ' sets' : ''}${w.ex.some(isCard) ? ' · cardio' : ''}</span><i class="chev" aria-hidden="true"></i></summary>
         <ul class="hwl">${w.ex.map(e => `<li><b>${esc(e.name)}${e.type === 'intervals' ? ' intervals' : ''}</b><span class="num">${esc(histLine(e))}</span></li>`).join('') || '<li>Nothing ticked</li>'}</ul>
-        <div class="hwb"><button data-copy="${i}">Copy as text</button><button class="ghost" data-hdel="${i}">Delete</button></div></details>`; }).join('') : '<div class="empty">Finish a workout and it lands here.</div>'}`;
+        <div class="hwb"><button data-copy="${i}">Copy as text</button><button class="ghost" data-hdel="${i}">Delete</button></div></details>`; }).join('') : '<div class="empty">Finish a workout and it lands here.</div>'}
+      <div class="backup"><h3>Backup</h3><p class="note">Saves your plan, history and own exercises to a file. Restore it on another phone, or after clearing your browser.</p>
+        <div class="row"><button id="bk-save">Save backup</button><button data-restore>Restore backup</button></div><p class="note" id="bk-msg" role="status"></p></div>`;
   }
+
+  /* ---------- BACKUP ---------- */
+  const BACKUP_KEYS = ['ll-settings', 'll-current', 'll-hist', 'll-custom', 'll-skip'];
+  function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  /* Check a backup file before it replaces anything: a bad one would leave the app unable to draw. */
+  function readBackup(text) {
+    const b = JSON.parse(text), d = b && b.app === 'liftloop' && b.data;
+    if (!d) throw new Error('not a backup');
+    const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const workout = w => w && isDate(w.date) && typeof w.session === 'string' && Array.isArray(w.ex) && w.ex.every(e => e && typeof e.name === 'string' && (isCard(e) || Array.isArray(e.sets)));
+    const own = d['ll-custom'] || [], h = d['ll-hist'] || [], s = d['ll-settings'], c = d['ll-current'];
+    if (!own.every(x => x && /^custom-[a-z0-9]+$/.test(x.id) && typeof x.name === 'string' && GROUPS.includes(x.group) && EQUIP[x.equip]
+      && (x.pattern === '' || Figure.patterns.includes(x.pattern)) && ['c', 'i', 'core', 'hold'].includes(x.kind) && Array.isArray(x.cues))) throw new Error('bad exercise');
+    const ids = new Set([...LIBRARY.filter(x => !x.custom), ...own].map(x => x.id));
+    if (!h.every(workout) || (c && !workout(c))) throw new Error('bad workout');
+    if (s && !(Plan.SPLITS[s.split] && Plan.GOALS[s.goal] && Array.isArray(s.equip) && s.week && s.plan && Array.isArray(s.plan.order)
+      && s.plan.order.every(k => Array.isArray(s.plan.sessions[k]) && s.plan.sessions[k].every(sl => sl.pair.length && sl.pair.every(id => ids.has(id)))))) throw new Error('bad plan');
+    return b;
+  }
+  const picker = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', hidden: true, id: 'bk-file' });
+  document.body.appendChild(picker);
+  picker.onchange = async () => {
+    const file = picker.files[0]; picker.value = ''; if (!file) return;
+    let b;
+    try { b = readBackup(await file.text()); }
+    catch (e) { const m = $('bk-msg'); if (m) m.textContent = 'That file isn’t a LiftLoop backup. Nothing was changed.'; return; }
+    const n = (b.data['ll-hist'] || []).length;
+    ask('Replace everything on this device with the backup from ' + (b.date || 'an unknown date') + ' (' + n + ' workout' + (n === 1 ? '' : 's') + ')?', 'Replace', () => {
+      BACKUP_KEYS.forEach(k => lsSet(k, b.data[k] ?? null)); lsSet('ll-timer', null);
+      history.replaceState(null, '', '#history'); location.reload();
+    });
+  };
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-restore]')) picker.click();
+    if (e.target.closest('#bk-save')) download('liftloop-backup-' + today() + '.json', JSON.stringify({ app: 'liftloop', date: today(), data: Object.fromEntries(BACKUP_KEYS.map(k => [k, lsGet(k)])) }), 'application/json');
+  });
   $('v-hist').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' })); a.download = 'liftloop-' + today() + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+    if (b.id === 'csv') download('liftloop-' + today() + '.csv', csv(), 'text/csv');
     if (b.dataset.copy != null) { try { await navigator.clipboard.writeText(asText(hist[+b.dataset.copy])); b.textContent = 'Copied'; } catch (er) { b.textContent = 'Select the text above to copy'; } setTimeout(() => b.textContent = 'Copy as text', 1800); }
     if (b.dataset.hdel != null) { const w = hist[+b.dataset.hdel]; ask('Delete the ' + w.session + ' from ' + nice(w.date) + '?', 'Delete', () => { hist = hist.filter(h => h !== w); lsSet('ll-hist', hist); renderHist(); }); }
   });
@@ -1683,7 +1786,7 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
         <h3>Cardio finisher</h3><div class="sess"><button class="chip ${D.finisher ? 'on' : ''}" ${pr(D.finisher)} data-fin="1">${D.finisher ? 'On' : 'Off'}: ${D.equip.includes('cardio') ? 'incline walk' : 'jump rope'} after lifting</button>
           ${D.finisher ? [5, 10, 15, 20].map(m => `<button class="chip ${D.finMin === m ? 'on' : ''}" ${pr(D.finMin === m)} data-finmin="${m}">${m} min</button>`).join('') : ''}</div>
         <div class="foot"><button class="prim finish" id="build">${S ? 'Rebuild my plan' : 'Build my plan'}</button>${S ? '<button class="ghost" id="cancel">Cancel</button>' : ''}</div>
-        ${S ? '<p class="note">Rebuilding picks fresh exercises for every slot. Your history stays.</p>' : ''}`;
+        ${S ? '<p class="note">Rebuilding picks fresh exercises for every slot. Your history stays.</p>' : '<p class="note">Used LiftLoop before? <button class="ghost" data-restore>Restore backup</button></p><p class="note" id="bk-msg" role="status"></p>'}`;
       return;
     }
     const sp = Plan.SPLITS[S.split];
@@ -1707,7 +1810,7 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
       if (b.dataset.finmin) D.finMin = +b.dataset.finmin;
       if (b.id === 'cancel') draft = null;
       if (b.id === 'build') { if (!D.equip.length) D.equip = ['bw'];
-        const go = () => { S = { ...D, plan: Plan.buildPlan(D.split, D.equip) }; draft = null; saveS(); if (cur && !doneCount(cur)) { cur = null; save(); } autoOpen(); renderPlan(); window.scrollTo({ top: 0 }); };
+        const go = () => { S = { ...D, since: (S && S.since) || today(), plan: Plan.buildPlan(D.split, D.equip) }; draft = null; saveS(); if (cur && !doneCount(cur)) { cur = null; save(); } autoOpen(); renderPlan(); window.scrollTo({ top: 0 }); };
         if (S) ask('Rebuild your plan? Every slot gets fresh exercises. Your history stays.', 'Rebuild', go); else go(); return; }
       renderPlan(); refocus(b); return;
     }

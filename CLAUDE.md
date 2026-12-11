@@ -15,9 +15,9 @@ There is no build, lint or test tooling (and no Node on this machine). To check 
 ## What it does
 
 - **Plan builder** (`#plan`): split (upper/lower, full body, push/pull/legs), goal (muscle, strength, endurance → rep ranges and rest times), equipment the person has, which days are lift / HIIT / easy cardio / rest, optional cardio finisher. Generates a plan where each **slot** holds a **pair** of exercises from the same pool; the pair alternates session to session. Every slot can be edited (change either exercise, sets, add an alternate, remove, add new).
-- **Today** (`#today`): opens on today's session automatically. A missed lifting day carries over until it's logged, even onto cardio or rest days. Each exercise shows the target from **double progression** (all sets at the top of the range → +2.5 kg, or +5 kg on leg machines/barbell legs, and back to the bottom of the range; otherwise same weight, +1 rep per set). The weight box is prefilled with the target and editable; changing it carries the new weight to the remaining sets. Ticking a set starts the rest countdown in the sticky dock (beeps and vibrates at zero, ±15 s, skip). Cardio finisher with a countdown; HIIT day with a full interval program timer (5 min warm-up, hard/easy rounds that get harder every two weeks, 5 min cool-down).
-- **Exercises** (`#library`): ~90 exercises with an animated stick-figure demo and 3 how-to cues each. Search, filter by muscle group and by the person's equipment.
-- **History** (`#history`): saved workouts, copy as text, export CSV.
+- **Today** (`#today`): opens on today's session automatically. A missed lifting day carries over until it's logged, even onto cardio or rest days (only days since the plan was created count). Each exercise shows the target from **double progression** (all sets at the top of the range → +2.5 kg, or +5 kg on leg machines/barbell legs, and back to the bottom of the range; otherwise same weight, +1 rep per set). The weight box is prefilled with the target and editable; changing it carries the new weight to the remaining sets. Ticking a set starts the rest countdown in the sticky dock (beeps and vibrates at zero, ±15 s, skip). Cardio finisher with a countdown; HIIT day with a full interval program timer (5 min warm-up, hard/easy rounds that get harder every two weeks, 5 min cool-down).
+- **Exercises** (`#library`): ~90 exercises with an animated stick-figure demo and 3 how-to cues each. Search, filter by muscle group and by the person's equipment. People can add their own strength or core exercises, borrowing a built-in movement's animation (or none), and delete them.
+- **History** (`#history`): saved workouts, copy as text, export CSV, save and restore a JSON backup (restore is also offered on first-run setup).
 
 ## Files
 
@@ -36,11 +36,14 @@ The four scripts are plain `<script>` blocks sharing globals (`LIBRARY`, `Figure
 
 ## Data (localStorage)
 
-- `ll-settings` — `{split, goal, equip[], week{0..6: lift|cardio|easy|rest}, finisher, finMin, plan:{order[], sessions{name:[{pool, sets, pair:[exerciseId]}]}}}`
+- `ll-settings` — `{split, goal, equip[], week{0..6: lift|cardio|easy|rest}, finisher, finMin, since, plan:{order[], sessions{name:[{pool, sets, pair:[exerciseId]}]}}}`
 - `ll-current` — the workout in progress: `{id, date, session, ex:[...]}`. Lifting items: `{id, name, pair, n, kind, rest, why, sets:[{kg, reps, tk, tr, done}]}` (`tk`/`tr` = target kg/reps). Cardio: `{type:'cardio', name, min, inc, spd, lvl, hr, done, finisher}`. Intervals: `{type:'intervals', name, wk, hard, easy, n, dist, hr, done}`.
 - `ll-hist` — finished workouts, newest first, same shape with only the ticked sets.
+- `ll-custom` — the person's own exercises, same shape as `LIBRARY` entries plus `custom: true`, ids `custom-…`. `APP` pushes them into `LIBRARY` and `Plan.BY_ID` at start. `pattern: ''` means no demo.
 - `ll-timer` — running timer `{ph:[{l, s, k}], i, endAt, after, ex}` so it survives a reload.
 - `ll-skip` — date (`YYYY-MM-DD`) the person discarded today's workout, so it doesn't auto-open again that day.
+
+A backup file is `{app:'liftloop', date, data:{key: value}}` for the keys in `BACKUP_KEYS` (all but `ll-timer`). A new stored key goes in that list, and `readBackup` should check it.
 
 Dates are local `YYYY-MM-DD` strings (never `toISOString`, which is UTC).
 
