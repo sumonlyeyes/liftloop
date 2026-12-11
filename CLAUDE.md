@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # LiftLoop — notes for Claude Code
 
 A gym workout logger with a big rest timer, built as a pet project. It started as a personal tracker and was turned into a general app: people pick how they train, and the app works out what to lift each day.
@@ -5,6 +9,8 @@ A gym workout logger with a big rest timer, built as a pet project. It started a
 ## Run it
 
 The whole app is one file, `index.html`. Open it directly in a browser (works from `file://` and offline; only the Google Fonts link needs the network, and it falls back to system fonts). No build step: edit `index.html` and reload.
+
+There is no build, lint or test tooling (and no Node on this machine). To check a change, open the repo's `index.html` from disk (a `file://` URL) in the browser pane and reload after each edit. Don't try to serve the folder with a local HTTP server: macOS privacy protection stops `/usr/bin/ruby` and similar tools from reading `~/Documents`, so they return 500s. The plan logic is reachable from the console as `window.Plan` (e.g. `Plan.target(...)`, `Plan.buildPlan(...)`, `Plan.todaysPlan(...)`), which is the easiest way to exercise it without clicking through the UI. Start from a clean state with `localStorage.clear()`.
 
 ## What it does
 
@@ -26,7 +32,7 @@ Everything lives in `index.html`. Each section starts with a `/* ===== NAME ... 
 | `PLAN` script | `Plan`: splits, goals, plan generation, targets, rotation, weekly schedule. No DOM |
 | `APP` script | All UI and the timer |
 
-The four scripts are plain `<script>` blocks sharing globals (`LIBRARY`, `Figure`, `Plan`), in that order. No framework, no dependencies, no build. The tab icon is an inline data-URI SVG; there is no web manifest (it can't work from `file://`).
+The four scripts are plain `<script>` blocks sharing globals (`LIBRARY`, `Figure`, `Plan`), in that order; each block wraps itself in an IIFE and exports only via `window.X = ...` (`LIBRARY`/`EQUIP`/`GROUPS`, `Figure`, and the export list at the end of `PLAN`), so a new helper another block needs must be added to that export. The `APP` script reads and writes storage only through its `lsGet` / `lsSet` helpers. No framework, no dependencies, no build. The tab icon is an inline data-URI SVG; there is no web manifest (it can't work from `file://`).
 
 ## Data (localStorage)
 
