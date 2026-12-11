@@ -166,6 +166,7 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
 .form input,.form select{min-height:48px;width:100%;border-radius:var(--r);border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 var(--s3);font-size:16px}
 .form .big{width:min(180px,50vw);margin:0 auto}
 .form .note{margin:0}.form .note:empty{display:none}
+.about{grid-template-columns:1fr 1fr;margin-top:0;max-width:480px}
 .backup{margin-top:var(--s5)}.backup .row{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}
 
 /* figures */
@@ -388,7 +389,8 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
 
   /* ---- Cardio ---- */
   E('Incline walk', 'walk', 'cardio', 'Cardio', 'cardio', 'cardio', ['Don’t hold the rails', 'Steady pace you can talk at', 'Raise the incline before the speed']);
-  E('Bike', 'bike', 'cardio', 'Cardio', 'cardio', 'cardio', ['Seat at hip height', 'Smooth circles', 'Easy: chatty pace']);
+  E('Running', 'run', 'cardio', 'Cardio', 'cardio', 'cardio', ['Land with your foot under your hips', 'Relaxed shoulders, elbows bent', 'Easy: a pace you can talk at']);
+  E('Cycling', 'bike', 'cardio', 'Cardio', 'cardio', 'cardio', ['Seat at hip height', 'Smooth circles', 'Easy: chatty pace']);
   E('Elliptical', 'elliptical', 'cardio', 'Cardio', 'cardio', 'cardio', ['Stand tall', 'Push and pull the handles', 'Steady rhythm']);
   E('Rowing machine', 'rower', 'cardio', 'Cardio', 'cardio', 'cardio', ['Legs, then lean, then arms', 'Reverse on the way back', 'Damper 4–6']);
   E('Stair climber', 'stairs', 'cardio', 'Cardio', 'cardio', 'cardio', ['Light grip on the rails', 'Whole foot on each step', 'Upright posture']);
@@ -991,6 +993,14 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
       },
       period: 1300, props: [() => `<path class="eq" d="M18 111 L100 101 L100 106 L22 114 Z" style="fill:var(--mut);opacity:.4;stroke:none"/>` + L([100, 101], [98, 50], 'eq') + L([98, 50], [88, 52], 'eq')]
     },
+    run: { // treadmill run: short ground contact, heel kicks up behind, elbows stay bent
+      cyc: u => {
+        const ft = q => { const s = (q % 1 + 1) % 1; if (s < 0.38) return [72 - 26 * s / 0.38, 102.5]; const k = (s - 0.38) / 0.62; return [46 + 26 * (1 - Math.cos(Math.PI * k)) / 2, 102.5 - 22 * Math.sin(Math.PI * k) * (1 - 0.35 * k)]; };
+        const sw = Math.sin(2 * Math.PI * u), arm = a => [a, a - 85];
+        return { p: [58, 59 - 2.5 * Math.abs(Math.sin(2 * Math.PI * (u - 0.19)))], t: 10, a1: ft(u), a2: ft(u + 0.5), A1: arm(180 - 38 * sw), A2: arm(180 + 38 * sw) };
+      },
+      period: 760, props: [() => box(20, 105, 84, 5) + L([100, 105], [100, 54], 'eq') + L([100, 54], [90, 54], 'eq')]
+    },
     elliptical: { // feet ride the pedals around an oval, hands push and pull the handles
       cyc: u => {
         const ped = q => [62 + 13 * Math.cos(2 * Math.PI * q), 99 - 5 * Math.sin(2 * Math.PI * q)];
@@ -1294,9 +1304,16 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   const today = Plan.today;
   const RESTS = [30, 45, 60, 75, 90, 120, 150, 180, 240];
   const CARDIO = LIBRARY.filter(e => e.kind === 'cardio').map(e => e.name);
-  const INTERVAL_MACHINES = ['Rowing machine', 'Bike', 'Elliptical'];
+  const INTERVAL_MACHINES = ['Rowing machine', 'Cycling', 'Elliptical', 'Running'];
   /* Cardio that needs no machine, for people without cardio equipment. */
-  const NO_MACHINE = ['Jump rope', 'Mountain climbers', 'Brisk walk'];
+  const NO_MACHINE = ['Jump rope', 'Running', 'Mountain climbers', 'Brisk walk'];
+  /* What the person can choose in their plan, with and without cardio machines. */
+  const PICKS = ['Incline walk', 'Running', 'Elliptical', 'Cycling'], NO_PICKS = ['Jump rope', 'Running', 'Mountain climbers'];
+  const picksFor = equip => equip.includes('cardio') ? PICKS : NO_PICKS;
+  const pickOf = (cfg) => picksFor(cfg.equip).includes(cfg.cardio) ? cfg.cardio : picksFor(cfg.equip)[0];
+  /* Walking and running are logged as incline and speed, the rest as a level. */
+  const onFoot = name => name === 'Incline walk' || name === 'Running';
+  const paceFor = (name, finisher) => name === 'Running' ? { inc: '1', spd: '8' } : { inc: finisher ? '10' : '8', spd: '4.5' };
   const hasMachines = () => !S || S.equip.includes('cardio');
   const cardioList = e => hasMachines() ? CARDIO : NO_MACHINE.filter(n => e.finisher || e.type === 'intervals' ? n !== 'Brisk walk' : true);
   const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
@@ -1318,6 +1335,8 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   let custom = lsGet('ll-custom') || [];
   custom.forEach(x => { LIBRARY.push(x); Plan.BY_ID[x.id] = x; });
 
+  if (cur) cur.ex.forEach(e => { if (e.name === 'Bike') e.name = 'Cycling'; });
+
   const isCard = e => e.type === 'cardio' || e.type === 'intervals';
   const doneCount = c => c ? c.ex.reduce((a, e) => a + (isCard(e) ? (e.done ? 1 : 0) : e.sets.filter(s => s.done).length), 0) : 0;
   const doneToday = () => hist.find(w => w.date === today());
@@ -1331,8 +1350,11 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
     return { id, name: x.name, pair, n, kind: x.kind, rest: Plan.restFor(S, x), why: t.why, est: !!t.est,
       sets: t.reps.map(r => ({ kg: t.kg, reps: r, tk: t.kg, tr: r, done: false })) };
   }
-  const cardioEx = (min, finisher) => ({ type: 'cardio', name: hasMachines() ? 'Incline walk' : finisher ? 'Jump rope' : 'Brisk walk', tmin: min, min: String(min), inc: finisher ? '10' : '8', spd: '4.5', lvl: '', hr: '', done: false, finisher });
-  function intervalsEx() { const wk = Plan.intervalWeek(hist), [h, e, n] = Plan.intervalPlan(wk); return { type: 'intervals', name: hasMachines() ? 'Rowing machine' : 'Jump rope', wk, hard: h, easy: e, n, dist: '', hr: '', done: false }; }
+  function cardioEx(min, finisher) {
+    const name = picksFor(S.equip).includes(S.cardio) ? S.cardio : hasMachines() ? 'Incline walk' : finisher ? 'Jump rope' : 'Brisk walk';
+    return { type: 'cardio', name, tmin: min, min: String(min), ...paceFor(name, finisher), lvl: '', hr: '', done: false, finisher };
+  }
+  function intervalsEx() { const wk = Plan.intervalWeek(hist), [h, e, n] = Plan.intervalPlan(wk); return { type: 'intervals', name: INTERVAL_MACHINES.includes(S.cardio) && (hasMachines() || S.cardio === 'Running') ? S.cardio : hasMachines() ? 'Rowing machine' : 'Jump rope', wk, hard: h, easy: e, n, dist: '', hr: '', done: false }; }
   function loadSession(s, auto) {
     cur = { id: Date.now().toString(36), date: today(), start: Date.now(), session: s, ex: [], auto: !!auto }; openEx.clear();
     const slots = S.plan.sessions[s];
@@ -1391,11 +1413,11 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
         `<b class="num">${e.hard}s hard / ${e.easy}s easy × ${e.n}</b><span>5 min warm-up first, 5 min cool-down after · about ${tot} min</span>`,
         (INTERVAL_MACHINES.includes(e.name) ? fld(i, 'dist', 'Distance (m)', e.dist, 'numeric') : '') + fld(i, 'hr', 'Avg HR', e.hr, 'numeric'), `<button class="prim" data-prog="${i}">Start interval timer</button>`);
     }
-    const walk = e.name === 'Incline walk';
-    const tl = e.tmin + ' min' + (walk ? ' · incline ' + e.inc + ' · speed ' + e.spd : ' · steady, chatty pace');
+    const foot = onFoot(e.name);
+    const tl = e.tmin + ' min' + (foot ? ' · incline ' + e.inc + ' · speed ' + e.spd : ' · steady, chatty pace');
     return shell(e.finisher ? 'Finisher' : 'Easy cardio', sel('data-mode', i, cardioList(e), e.name, 'Cardio type'),
       `<b class="num">${esc(tl)}</b><span>${e.finisher ? 'Straight after your last set' : 'A pace you could talk at'}</span>`,
-      fld(i, 'min', 'Minutes', e.min, 'numeric') + (walk ? fld(i, 'inc', 'Incline', e.inc) + fld(i, 'spd', 'Speed', e.spd) : fld(i, 'lvl', 'Level', e.lvl, 'numeric')) + fld(i, 'hr', 'Avg HR', e.hr, 'numeric'),
+      fld(i, 'min', 'Minutes', e.min, 'numeric') + (foot ? fld(i, 'inc', 'Incline', e.inc) + fld(i, 'spd', 'Speed', e.spd) : fld(i, 'lvl', 'Level', e.lvl, 'numeric')) + fld(i, 'hr', 'Avg HR', e.hr, 'numeric'),
       `<button class="prim" data-ctimer="${i}">${esc(ctLabel(e))}</button>`);
   }
   function ctLabel(e) { return 'Start ' + Math.max(1, +e.min || e.tmin) + ':00 timer'; }
@@ -1524,7 +1546,7 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
       save(); } });
   vt.addEventListener('change', e => { const t = e.target;
     if (t.dataset.rest != null) { cur.ex[+t.dataset.rest].rest = +t.value; save(); }
-    if (t.dataset.mode != null) { cur.ex[+t.dataset.mode].name = t.value; save(); renderToday(); } });
+    if (t.dataset.mode != null) { const ex = cur.ex[+t.dataset.mode]; ex.name = t.value; if (ex.type === 'cardio') Object.assign(ex, paceFor(ex.name, ex.finisher)); save(); renderToday(); } });
   /* After an exercise is finished, bring the next unfinished one into view. */
   function toNext(i) { if (pending(cur.ex[i])) return; const n = cur.ex.findIndex(pending), el = n >= 0 && $('ex' + n);
     if (el) el.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' }); }
@@ -1699,7 +1721,7 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
 
   /* ---------- HISTORY ---------- */
   function cardTxt(e) { if (e.type === 'intervals') return e.name + ' intervals (' + e.hard + '/' + e.easy + ' × ' + e.n + ')' + (e.dist ? ', ' + e.dist + ' m' : '') + (e.hr ? ', avg HR ' + e.hr : '');
-    return e.name + ': ' + (e.min || '?') + ' min' + (e.name === 'Incline walk' ? (e.inc ? ', incline ' + e.inc : '') + (e.spd ? ', speed ' + e.spd : '') : e.lvl ? ', level ' + e.lvl : '') + (e.hr ? ', avg HR ' + e.hr : ''); }
+    return e.name + ': ' + (e.min || '?') + ' min' + (onFoot(e.name) ? (e.inc ? ', incline ' + e.inc : '') + (e.spd ? ', speed ' + e.spd : '') : e.lvl ? ', level ' + e.lvl : '') + (e.hr ? ', avg HR ' + e.hr : ''); }
   function asText(w, head = true) {
     const lines = w.ex.map(e => isCard(e) ? (e.done ? cardTxt(e) : null) : e.sets.length ? e.name + ': ' + e.sets.map(q => (q.kg === '' ? 'bw' : q.kg) + 'x' + q.reps).join(', ') : null).filter(Boolean);
     return (head ? w.session + ' — ' + nice(w.date) + '\n' : '') + (lines.join('\n') || 'Nothing ticked');
@@ -1767,7 +1789,15 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
   });
 
   /* ---------- PLAN ---------- */
-  function newDraft() { return S ? { split: S.split, goal: S.goal, equip: [...S.equip], week: { ...S.week }, finisher: S.finisher, finMin: S.finMin } : { split: 'ul', goal: 'muscle', equip: ['machine', 'cable', 'bb', 'db', 'bw', 'cardio'], week: { ...Plan.DEFAULT_WEEK.ul }, finisher: true, finMin: 10 }; }
+  /* Age and weight are optional; anything outside these limits is not kept. */
+  const LIMITS = { age: [10, 100], kg: [20, 350] };
+  const clean = (k, v) => { const n = k === 'age' ? Math.floor(+v) : Math.round(+v * 10) / 10; return v !== '' && n >= LIMITS[k][0] && n <= LIMITS[k][1] ? n : ''; };
+  const aboutHTML = o => `<h3>About you</h3><div class="form about">
+    <label>Age<input inputmode="numeric" data-about="age" value="${esc(o.age ?? '')}" placeholder="Optional"></label>
+    <label>Body weight (kg)<input inputmode="decimal" data-about="kg" value="${esc(o.kg ?? '')}" placeholder="Optional"></label></div>
+    <p class="note" id="about-msg" role="status"></p>`;
+  const cardioHTML = (cfg, attr) => `<div class="sess" role="group" aria-label="Cardio type">${picksFor(cfg.equip).map(n => `<button class="chip ${pickOf(cfg) === n ? 'on' : ''}" ${pr(pickOf(cfg) === n)} ${attr}="${n}">${n}</button>`).join('')}</div>`;
+  function newDraft() { return S ? { age: S.age, kg: S.kg, cardio: S.cardio, split: S.split, goal: S.goal, equip: [...S.equip], week: { ...S.week }, finisher: S.finisher, finMin: S.finMin } : { split: 'ul', goal: 'muscle', equip: ['machine', 'cable', 'bb', 'db', 'bw', 'cardio'], week: { ...Plan.DEFAULT_WEEK.ul }, finisher: true, finMin: 10 }; }
   const CYCLE = ['lift', 'cardio', 'easy', 'rest'];
   const DAY_LAB = { lift: 'Lift', cardio: 'HIIT', easy: 'Easy', rest: 'Rest' }, DAY_LONG = { lift: 'Lift', cardio: 'HIIT intervals', easy: 'Easy cardio', rest: 'Rest' };
   function weekHTML(wk, attr) { return `<div class="week">${DAYS.map(([d, n]) => `<button class="${wk[d]}" ${attr}="${d}" aria-label="${n} ${DAY_LONG[wk[d]]}. Tap to change."><b>${n}</b>${DAY_LAB[wk[d]]}</button>`).join('')}</div>`; }
@@ -1779,11 +1809,13 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
     if (!S || draft) {
       const D = draft = draft || newDraft();
       v.innerHTML = `<div class="top"><div><h1>${S ? 'Change your plan' : 'Build your plan'}</h1><div class="meta">Choose how you like to train. You can change any exercise afterwards.</div></div></div>
+        ${aboutHTML(D)}
         <h3>Split</h3><div class="opts">${Object.entries(Plan.SPLITS).map(([k, s]) => `<button class="opt ${D.split === k ? 'on' : ''}" ${pr(D.split === k)} data-split="${k}"><b>${s.name}</b><span>${s.blurb}</span></button>`).join('')}</div>
         <h3>Goal</h3><div class="opts">${Object.entries(Plan.GOALS).map(([k, g]) => `<button class="opt ${D.goal === k ? 'on' : ''}" ${pr(D.goal === k)} data-goal="${k}"><b>${g.name}</b><span>${g.c[0]}–${g.c[1]} reps on big lifts, ${g.i[0]}–${g.i[1]} on small ones</span></button>`).join('')}</div>
         <h3>Equipment you have</h3><div class="sess">${Object.entries(EQUIP).map(([k, n]) => `<button class="chip ${D.equip.includes(k) ? 'on' : ''}" ${pr(D.equip.includes(k))} data-eq="${k}">${n}</button>`).join('')}</div>
         <h3>Your week</h3><p class="note">Tap a day to switch between lift, HIIT (intervals), easy cardio and rest.</p>${weekHTML(D.week, 'data-day')}
-        <h3>Cardio finisher</h3><div class="sess"><button class="chip ${D.finisher ? 'on' : ''}" ${pr(D.finisher)} data-fin="1">${D.finisher ? 'On' : 'Off'}: ${D.equip.includes('cardio') ? 'incline walk' : 'jump rope'} after lifting</button>
+        <h3>Cardio</h3><p class="note">Used for the finisher and easy cardio days.</p>${cardioHTML(D, 'data-cardio')}
+        <h3>Cardio finisher</h3><div class="sess"><button class="chip ${D.finisher ? 'on' : ''}" ${pr(D.finisher)} data-fin="1">${D.finisher ? 'On' : 'Off'}: ${pickOf(D).toLowerCase()} after lifting</button>
           ${D.finisher ? [5, 10, 15, 20].map(m => `<button class="chip ${D.finMin === m ? 'on' : ''}" ${pr(D.finMin === m)} data-finmin="${m}">${m} min</button>`).join('') : ''}</div>
         <div class="foot"><button class="prim finish" id="build">${S ? 'Rebuild my plan' : 'Build my plan'}</button>${S ? '<button class="ghost" id="cancel">Cancel</button>' : ''}</div>
         ${S ? '<p class="note">Rebuilding picks fresh exercises for every slot. Your history stays.</p>' : '<p class="note">Used LiftLoop before? <button class="ghost" data-restore>Restore backup</button></p><p class="note" id="bk-msg" role="status"></p>'}`;
@@ -1791,6 +1823,8 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
     }
     const sp = Plan.SPLITS[S.split];
     v.innerHTML = `<div class="top"><div><h1>Your plan</h1><div class="meta">${esc(sp.name)} · ${esc(Plan.GOALS[S.goal].name)} · ${S.equip.map(k => EQUIP[k]).join(', ')}</div></div><button id="edit">Change</button></div>
+      ${aboutHTML(S)}
+      <h3>Cardio</h3><p class="note">Used for the finisher and easy cardio days.</p>${cardioHTML(S, 'data-scardio')}
       <h3>Week</h3><p class="note">Tap a day to change it. A missed lifting day carries over to the next day until you log it.</p>${weekHTML(S.week, 'data-sday')}
       <div class="psess">${S.plan.order.map(name => `<section class="ex"><h3>${esc(name)}</h3>${S.plan.sessions[name].map((sl, i) => `<div class="slot"><div><div class="pn">${esc(Plan.POOL_NAMES[sl.pool] || 'Extra')} · <select data-sets="${esc(name)}|${i}" aria-label="Sets">${[1, 2, 3, 4, 5].map(n => `<option ${n === sl.sets ? 'selected' : ''}>${n}</option>`).join('')}</select> sets</div>
         <div class="pr">${sl.pair.map((id, k) => `<span class="pi"><button data-slot="${esc(name)}|${i}|${k}">${esc(X(id).name)}</button>${sl.pair.length > 1 ? `<button class="ghost rmalt" data-rmalt="${esc(name)}|${i}|${k}" aria-label="Remove ${esc(X(id).name)} from this slot">✕</button>` : ''}</span>`).join('')}${sl.pair.length < 2 ? `<button class="ghost" data-slot="${esc(name)}|${i}|1">+ Alternate</button>` : ''}</div></div>
@@ -1808,13 +1842,18 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
       if (b.dataset.day) { const d = b.dataset.day; D.week[d] = CYCLE[(CYCLE.indexOf(D.week[d]) + 1) % 4]; }
       if (b.dataset.fin) D.finisher = !D.finisher;
       if (b.dataset.finmin) D.finMin = +b.dataset.finmin;
+      if (b.dataset.cardio) D.cardio = b.dataset.cardio;
       if (b.id === 'cancel') draft = null;
       if (b.id === 'build') { if (!D.equip.length) D.equip = ['bw'];
-        const go = () => { S = { ...D, since: (S && S.since) || today(), plan: Plan.buildPlan(D.split, D.equip) }; draft = null; saveS(); if (cur && !doneCount(cur)) { cur = null; save(); } autoOpen(); renderPlan(); window.scrollTo({ top: 0 }); };
+        const go = () => { S = { ...D, cardio: pickOf(D), since: (S && S.since) || today(), plan: Plan.buildPlan(D.split, D.equip) }; draft = null; saveS(); if (cur && !doneCount(cur)) { cur = null; save(); } autoOpen(); renderPlan(); window.scrollTo({ top: 0 }); };
         if (S) ask('Rebuild your plan? Every slot gets fresh exercises. Your history stays.', 'Rebuild', go); else go(); return; }
       renderPlan(); refocus(b); return;
     }
     if (b.id === 'edit') { draft = newDraft(); renderPlan(); return; }
+    if (b.dataset.scardio) { S.cardio = b.dataset.scardio; saveS();
+      /* Cardio not yet ticked in the open workout follows the new choice. */
+      if (cur) { cur.ex.forEach(x => { if (x.type === 'cardio' && !x.done) Object.assign(x, { name: S.cardio }, paceFor(S.cardio, x.finisher)); }); save(); }
+      refreshToday(); renderPlan(); refocus(b); return; }
     if (b.dataset.sday) { const d = b.dataset.sday; S.week[d] = CYCLE[(CYCLE.indexOf(S.week[d]) + 1) % 4]; saveS(); refreshToday(); renderPlan(); return; }
     if (b.dataset.slot) { const [name, i, k] = b.dataset.slot.split('|'), sl = S.plan.sessions[name][+i];
       openPicker({ title: 'Choose for ' + (Plan.POOL_NAMES[sl.pool] || 'this slot'), pool: sl.pool, onPick: id => { sl.pair[+k] = id; sl.pair = [...new Set(sl.pair)]; saveS(); refreshToday(); renderPlan(); } }); return; }
@@ -1824,7 +1863,11 @@ tr.done .tick,.ex.cdone .tick{background:var(--ok);border-color:var(--ok);color:
       ask('Remove ' + sl.pair.map(id => X(id).name).join(' / ') + ' from ' + name + '?', 'Remove', () => { S.plan.sessions[name].splice(+i, 1); saveS(); refreshToday(); renderPlan(); }); return; }
     if (b.dataset.addslot) { const name = b.dataset.addslot; openPicker({ title: 'Add to ' + name, onPick: id => { S.plan.sessions[name].push({ pool: X(id).pool, sets: 3, pair: [id] }); saveS(); refreshToday(); renderPlan(); } }); }
   });
-  $('v-plan').addEventListener('change', e => { const t = e.target; if (t.dataset.sets) { const [name, i] = t.dataset.sets.split('|'); S.plan.sessions[name][+i].sets = +t.value; saveS(); refreshToday(); } });
+  $('v-plan').addEventListener('change', e => { const t = e.target;
+    if (t.dataset.about) { const k = t.dataset.about, typed = t.value.trim().replace(',', '.'), v = clean(k, typed), o = draft || S;
+      o[k] = v; t.value = v; if (!draft) saveS();
+      $('about-msg').textContent = typed !== '' && v === '' ? (k === 'age' ? 'Age' : 'Weight') + ' should be between ' + LIMITS[k][0] + ' and ' + LIMITS[k][1] + '.' : ''; return; }
+    if (t.dataset.sets) { const [name, i] = t.dataset.sets.split('|'); S.plan.sessions[name][+i].sets = +t.value; saveS(); refreshToday(); } });
 
   /* ---------- start ---------- */
   const tm = lsGet('ll-timer'); if (tm && tm.ph && tm.endAt) { T = tm; tickT = setInterval(tick, 250); tick(); }
